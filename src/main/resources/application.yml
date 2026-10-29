@@ -10,9 +10,9 @@ spring:
     name: ms-barriodigital-requests
 
   datasource:
-    url: jdbc:postgresql://ep-billowing-glade-acuwy0c8-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+    url: jdbc:postgresql://ep-calm-shape-b61aabh6-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require
     username: neondb_owner
-    password: npg_giGnpC28weKo
+    password: npg_3QYzNaZekA0S
     driver-class-name: org.postgresql.Driver
 
   jpa:
