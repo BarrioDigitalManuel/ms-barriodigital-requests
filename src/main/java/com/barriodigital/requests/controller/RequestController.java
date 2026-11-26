@@ -5,6 +5,7 @@ import com.barriodigital.requests.model.RequestEntity;
 import com.barriodigital.requests.model.RequestStatus;
 import com.barriodigital.requests.repository.NotificationRepository;
 import com.barriodigital.requests.service.RequestService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -39,7 +40,7 @@ public class RequestController {
     }
 
     @PostMapping
-    public ResponseEntity<RequestEntity> createRequest(@RequestBody RequestEntity request) {
+    public ResponseEntity<RequestEntity> createRequest(@Valid @RequestBody RequestEntity request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createRequest(request));
     }
 
@@ -47,10 +48,16 @@ public class RequestController {
     public ResponseEntity<RequestEntity> updateStatus(
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {
-        
+
         RequestStatus status = RequestStatus.valueOf(body.get("status"));
         String crew = body.get("crew");
-        
+
         return ResponseEntity.ok(service.updateStatus(id, status, crew));
+    }
+
+    @PostMapping("/stress-events")
+    public ResponseEntity<String> simulateLoad(@RequestParam(defaultValue = "200") int count) {
+        long elapsed = service.publishStressEvents(count);
+        return ResponseEntity.ok(String.format("Simulación completada: %d eventos enviados en %d ms", count, elapsed));
     }
 }

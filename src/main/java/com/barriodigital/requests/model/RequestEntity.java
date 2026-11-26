@@ -1,6 +1,8 @@
 package com.barriodigital.requests.model;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,9 +21,11 @@ public class RequestEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @NotNull(message = "El procedureTypeId es obligatorio")
     @Column(nullable = false)
     private Long procedureTypeId;
 
+    @NotBlank(message = "El citizenId no puede estar vacío")
     @Column(nullable = false)
     private String citizenId;
 

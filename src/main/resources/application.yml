@@ -10,9 +10,9 @@ spring:
     name: ms-barriodigital-requests
 
   datasource:
-    url: jdbc:postgresql://ep-calm-shape-b61aabh6-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require
-    username: neondb_owner
-    password: npg_3QYzNaZekA0S
+    url: ${DB_URL:jdbc:postgresql://ep-calm-shape-b61aabh6-pooler.c-2.sa-east-1.aws.neon.tech/neondb?sslmode=require}
+    username: ${DB_USERNAME:neondb_owner}
+    password: ${DB_PASSWORD:npg_3QYzNaZekA0S}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -23,31 +23,34 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
-  # Conexión a RabbitMQ
+  # Conexión a RabbitMQ (usa localhost por defecto fuera de Docker y rabbitmq dentro de Docker)
   rabbitmq:
-    host: ${SPRING_RABBITMQ_HOST:barriodigital-rabbitmq}
+    host: ${SPRING_RABBITMQ_HOST:localhost}
     port: 5672
     username: guest
     password: guest
 
-  # Conexión a Kafka
+  # Conexión a Kafka + Tuning de Alto Rendimiento (Guías 3.3.1, 3.3.2 y 3.3.3)
   kafka:
-    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:barriodigital-kafka:9092}
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      properties:
+        batch.size: 32768
+        linger.ms: 20
+        compression.type: snappy
+        enable.idempotence: true
 
-# Nombres de Exchanges para mapeo dinámico
 rabbitmq:
   exchanges:
     direct: cmd.direct
     topic: cmd.topic
 
-# URL del Microservicio de Catálogo (Usa el nombre del contenedor Docker)
 services:
-  catalog-url: ${SERVICES_CATALOG_URL:http://barriodigital-catalog:8081/api/catalog}
+  catalog-url: ${SERVICES_CATALOG_URL:http://localhost:8081/api/catalog}
 
-# Actuator Health Check
 management:
   endpoints:
     web:

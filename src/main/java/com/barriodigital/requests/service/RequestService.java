@@ -3,6 +3,10 @@ package com.barriodigital.requests.service;
 import com.barriodigital.requests.model.RequestEntity;
 import com.barriodigital.requests.model.RequestStatus;
 import com.barriodigital.requests.repository.RequestRepository;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,13 +16,17 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 @Service
 public class RequestService {
+
+    private static final Logger log = LoggerFactory.getLogger(RequestService.class);
 
     @Autowired
     private RequestRepository repository;
@@ -62,7 +70,7 @@ public class RequestService {
 
         publishKafkaEvent("requests.events", saved, null);
         publishKafkaEvent("audit.timeline", saved, null);
-        
+
         publishRabbitNotification(saved, "email.send", "Solicitud ingresada con éxito.");
 
         return saved;
@@ -100,18 +108,54 @@ public class RequestService {
     }
 
     private void publishKafkaEvent(String topic, RequestEntity entity, RequestStatus oldStatus) {
+        String correlationId = MDC.get("correlationId");
+        if (correlationId == null || correlationId.isBlank()) {
+            correlationId = UUID.randomUUID().toString();
+            MDC.put("correlationId", correlationId);
+        }
+
         try {
             Map<String, Object> event = new HashMap<>();
+            event.put("eventId", UUID.randomUUID().toString());
+            event.put("correlationId", correlationId);
             event.put("requestId", entity.getId());
+            event.put("procedureTypeId", entity.getProcedureTypeId());
             event.put("oldStatus", oldStatus != null ? oldStatus.name() : null);
             event.put("newStatus", entity.getStatus().name());
             event.put("citizenId", entity.getCitizenId());
             event.put("timestamp", System.currentTimeMillis());
 
-            kafkaTemplate.send(topic, String.valueOf(entity.getId()), event);
+            ProducerRecord<String, Object> record =
+                    new ProducerRecord<>(topic, String.valueOf(entity.getId()), event);
+            record.headers().add("X-Correlation-Id", correlationId.getBytes(StandardCharsets.UTF_8));
+
+            kafkaTemplate.send(record);
+            log.info("[ms-requests] [cid={}] Evento publicado en topic={} para requestId={}",
+                    correlationId, topic, entity.getId());
         } catch (Exception e) {
-            System.err.println("Advertencia: No se pudo publicar el evento en Kafka (" + topic + "): " + e.getMessage());
+            log.error("[ms-requests] [cid={}] Error publicando en Kafka ({}): {}",
+                    correlationId, topic, e.getMessage());
+        } finally {
+            MDC.remove("correlationId");
         }
+    }
+
+    public long publishStressEvents(int count) {
+        long start = System.currentTimeMillis();
+        IntStream.range(0, count).parallel().forEach(i -> {
+            Map<String, Object> mockEvent = new HashMap<>();
+            mockEvent.put("eventId", UUID.randomUUID().toString());
+            mockEvent.put("correlationId", "stress-" + i);
+            mockEvent.put("requestId", (long) (90000 + (i % 10)));
+            mockEvent.put("procedureTypeId", (long) ((i % 5) + 1));
+            mockEvent.put("oldStatus", null);
+            mockEvent.put("newStatus", "INGRESADO");
+            mockEvent.put("citizenId", "stress-user-" + (i % 20));
+            mockEvent.put("timestamp", System.currentTimeMillis());
+
+            kafkaTemplate.send("requests.events", "stress-" + (i % 5), mockEvent);
+        });
+        return System.currentTimeMillis() - start;
     }
 
     private void publishRabbitNotification(RequestEntity request, String routingKey, String taskDetails) {
@@ -130,7 +174,7 @@ public class RequestService {
 
             rabbitTemplate.convertAndSend("cmd.direct", routingKey, envelope.toString());
         } catch (Exception e) {
-            System.err.println("Error al publicar en RabbitMQ: " + e.getMessage());
+            log.error("Error al publicar en RabbitMQ: {}", e.getMessage());
         }
     }
 
